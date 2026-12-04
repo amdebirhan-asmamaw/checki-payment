@@ -1,0 +1,39 @@
+{
+  "name": "cheki",
+  "version": "1.6.0",
+  "description": "Private Ethiopian bank receipt verification service (stripped-down cheki). 12 banks and wallets, one JSON shape.",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1RB/cheki.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1RB/cheki/issues"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/server.mjs --external:unpdf --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
+    "start": "node dist/server.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "unpdf": "^1.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.22.4",
+    "typescript": "^5",
+    "vitest": "^4.1.12",
+    "@vitest/coverage-v8": "^4.1.12",
+    "esbuild": "^0.25.0"
+  },
+  "overrides": {
+    "undici": "^7.30.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
