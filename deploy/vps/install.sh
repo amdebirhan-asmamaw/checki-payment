@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Installs the Telebirr passthrough as a systemd service on a Linux VPS (no Docker).
 # Usage (as root, from the folder that holds app.cjs):
-#   CHEKI_API_KEY=<long random key> bash install.sh
-# Optional: PORT (default 8080), UPSTREAM_TIMEOUT_MS (default 15000)
+#   bash install.sh
+# Optional: CHEKI_API_KEY (require a key), PORT (default 8080),
+#           UPSTREAM_TIMEOUT_MS (default 15000)
 set -euo pipefail
 
-: "${CHEKI_API_KEY:?Set CHEKI_API_KEY (generate one with: openssl rand -hex 32)}"
+CHEKI_API_KEY="${CHEKI_API_KEY:-}"
 PORT="${PORT:-8080}"
 UPSTREAM_TIMEOUT_MS="${UPSTREAM_TIMEOUT_MS:-15000}"
 APP_DIR=/opt/cheki

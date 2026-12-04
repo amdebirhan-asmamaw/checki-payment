@@ -3,11 +3,12 @@
  * Telebirr receipt passthrough, PHP version for shared hosting.
  *
  * Same contract as the Node service:
- *   GET /telebirr/receipt/{REF}   Authorization: Bearer <key>   (or X-Api-Key: <key>)
- *     -> Ethio Telecom's status code and HTML, unchanged
- *   GET /health                   -> {"status":"ok"} (no key)
+ *   GET /telebirr/receipt/{REF}   -> Ethio Telecom's status code and HTML, unchanged
+ *   GET /health                   -> {"status":"ok"}
  *
- * The key lives in config.php next to this file (see config.example.php).
+ * Open by default. To require a key, set api_key in config.php (see
+ * config.example.php); callers then send "Authorization: Bearer <key>" or
+ * "X-Api-Key: <key>".
  * Requires PHP 7.4+ with the curl extension. The host must have an
  * Ethiopian outbound IP: Ethio Telecom blocks everyone else.
  */
@@ -66,10 +67,7 @@ if (!preg_match('#^/telebirr/receipt/([^/]+)$#', $path, $match)) {
     send_json(404, ['error' => 'Not found.']);
 }
 
-if (strlen($apiKey) < 16) {
-    send_json(500, ['error' => 'Server key is not configured.']);
-}
-if (!hash_equals($apiKey, given_key())) {
+if ($apiKey !== '' && !hash_equals($apiKey, given_key())) {
     send_json(401, ['error' => 'Unauthorized.']);
 }
 if ($method !== 'GET') {

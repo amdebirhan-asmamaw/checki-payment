@@ -12,18 +12,19 @@ Built from the MIT-licensed [cheki](https://github.com/1RB/cheki) project.
 
 ```http
 GET /telebirr/receipt/{REF}
-Authorization: Bearer <CHEKI_API_KEY>      (or X-Api-Key: <CHEKI_API_KEY>)
 ```
+
+No key is needed by default. If you set `CHEKI_API_KEY` (or `api_key` in the PHP `config.php`), requests must send it as `Authorization: Bearer <key>` or `X-Api-Key: <key>`.
 
 | Status | Meaning |
 |---|---|
 | Ethio Telecom's own (200, 404, …) | Its HTML, passed through unchanged |
 | 400 | Not a receipt code |
-| 401 | Missing or wrong key |
+| 401 | Missing or wrong key (only when a key is configured) |
 | 502 | Ethio Telecom unreachable, or it redirected somewhere else |
 | 504 | Ethio Telecom didn't answer before the timeout |
 
-`GET /health` returns `{"status":"ok"}` and needs no key.
+`GET /health` returns `{"status":"ok"}`.
 
 ## Deploy (no Docker needed)
 
@@ -36,22 +37,16 @@ npm ci
 npm run package        # creates release/php and release/node
 ```
 
-Generate a key, and use the same key in the mini app's `CHEKI_API_KEY`:
-
-```bash
-openssl rand -hex 32
-```
-
 ### A. Shared hosting with PHP (cPanel, DirectAdmin, Plesk…)
 
 You need PHP 7.4 or later with the `curl` extension (almost every host has it) and Apache or LiteSpeed with `.htaccess` enabled.
 
 1. Upload the contents of `release/php/` to a folder, for example `public_html/cheki/`. This includes the hidden `.htaccess` file.
-2. In that folder, copy `config.example.php` to `config.php` and set `api_key`.
+2. Optional: to require a key, copy `config.example.php` to `config.php` and set `api_key`.
 3. Open `https://your-domain/cheki/health`. You should see `{"status":"ok"}`.
 4. In the mini app, set `CHEKI_BASE_URL=https://your-domain/cheki`.
 
-If you get `401` even with the right key, your host is dropping the `Authorization` header. The mini app also sends `X-Api-Key`, so this normally works anyway.
+If you set a key and get `401` even with the right one, your host is dropping the `Authorization` header. The mini app also sends `X-Api-Key`, so this normally works anyway.
 
 ### B. Shared hosting with Node.js (cPanel "Setup Node.js App")
 
@@ -61,7 +56,7 @@ If you get `401` even with the right key, your host is dropping the `Authorizati
    - **Application root:** `cheki`.
    - **Application URL:** `your-domain/cheki`.
    - **Application startup file:** `app.cjs`.
-   - **Environment variables:** `CHEKI_API_KEY=<key>` and `BASE_PATH=/cheki` (use the same path as the Application URL; leave it out if the app is on the domain root).
+   - **Environment variables:** `BASE_PATH=/cheki` (use the same path as the Application URL; leave it out if the app is on the domain root). Add `CHEKI_API_KEY` only if you want to require a key.
 3. Start the app, then open `https://your-domain/cheki/health`.
 4. In the mini app, set `CHEKI_BASE_URL=https://your-domain/cheki`.
 
@@ -72,10 +67,10 @@ No `npm install` is needed: `app.cjs` has no dependencies.
 Copy `release/node/` to the server, then run:
 
 ```bash
-sudo CHEKI_API_KEY=<key> bash install.sh      # optional: PORT=8080 UPSTREAM_TIMEOUT_MS=15000
+sudo bash install.sh      # optional: CHEKI_API_KEY=<key> PORT=8080 UPSTREAM_TIMEOUT_MS=15000
 ```
 
-The script installs the service to `/opt/cheki`, stores the key in `/etc/cheki.env` (readable only by root), and starts it on boot.
+The script installs the service to `/opt/cheki`, stores its settings in `/etc/cheki.env` (readable only by root), and starts it on boot.
 
 - Logs: `journalctl -u cheki -f`
 - Restart: `sudo systemctl restart cheki`
@@ -87,14 +82,14 @@ Put it behind HTTPS with Nginx or Caddy, or a Cloudflare Tunnel (see below).
 ```bash
 npm i -g pm2
 cd release/node
-CHEKI_API_KEY=<key> pm2 start ecosystem.config.cjs && pm2 save
+pm2 start ecosystem.config.cjs && pm2 save
 ```
 
 ### Settings (Node versions)
 
 | Env | Default | |
 |---|---|---|
-| `CHEKI_API_KEY` | **required**, 16+ characters | Shared secret with the caller |
+| `CHEKI_API_KEY` | none (open) | When set, callers must send it |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | |
 | `UPSTREAM_TIMEOUT_MS` | `15000` | How long to wait for Ethio Telecom |
 | `BASE_PATH` | none | URL prefix to strip when mounted under a sub-path |
@@ -116,7 +111,7 @@ cloudflared tunnel run --url http://localhost:8080 cheki
 Run this from a machine **outside** Ethiopia:
 
 ```bash
-curl -i -H "Authorization: Bearer $CHEKI_API_KEY" https://your-domain/cheki/telebirr/receipt/<real-ref>
+curl -i https://your-domain/cheki/telebirr/receipt/<real-ref>
 ```
 
 You should get `200` and the receipt HTML.

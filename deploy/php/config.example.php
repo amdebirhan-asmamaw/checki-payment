@@ -1,7 +1,8 @@
 <?php
-// Copy to config.php and set a long random key (the same one goes into the
-// mini app's CHEKI_API_KEY). Generate one with: openssl rand -hex 32
+// Optional. Copy to config.php only if you want to change these.
+// api_key: leave empty for an open endpoint, or set a long random key
+// (openssl rand -hex 32) and put the same key in the mini app's CHEKI_API_KEY.
 return [
-    'api_key' => 'CHANGE_ME_TO_A_LONG_RANDOM_KEY',
+    'api_key' => '',
     'timeout_seconds' => 15,
 ];

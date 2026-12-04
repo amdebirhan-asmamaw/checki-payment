@@ -6,9 +6,11 @@
  * Ethiopian network, fetches the official receipt page and hands it back
  * unchanged. Parsing and validation stay with the caller.
  *
- *   GET /telebirr/receipt/:ref   Authorization: Bearer <CHEKI_API_KEY>
- *     -> Ethio Telecom's status code and HTML body, as received
- *   GET /health                  -> {"status":"ok"} (no auth)
+ *   GET /telebirr/receipt/:ref   -> Ethio Telecom's status code and HTML body, as received
+ *   GET /health                  -> {"status":"ok"}
+ *
+ * Open by default. If CHEKI_API_KEY is set, receipt requests must carry it
+ * (Authorization: Bearer <key> or X-Api-Key: <key>).
  *
  * Not an open proxy: the upstream is fixed and only receipt codes are accepted.
  */
@@ -18,7 +20,8 @@ export const DEFAULT_UPSTREAM_URL = "https://transactioninfo.ethiotelecom.et/rec
 export const REF_PATTERN = /^[A-Z0-9]{6,20}$/;
 
 export interface HandlerOptions {
-  apiKey: string;
+  /** Optional. Empty or missing means no key is required. */
+  apiKey?: string;
   upstreamUrl?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -44,9 +47,7 @@ function authorized(request: Request, apiKey: string): boolean {
 const mask = (ref: string) => `****${ref.slice(-4)}`;
 
 export function createHandler(options: HandlerOptions): (request: Request) => Promise<Response> {
-  if (!options.apiKey || options.apiKey.length < 16) {
-    throw new Error("CHEKI_API_KEY must be set (at least 16 characters).");
-  }
+  const apiKey = (options.apiKey ?? "").trim();
   const upstream = (options.upstreamUrl || DEFAULT_UPSTREAM_URL).replace(/\/+$/, "");
   const upstreamHost = new URL(upstream).host;
   const timeoutMs = options.timeoutMs ?? 15_000;
@@ -61,7 +62,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
 
     const match = /^\/telebirr\/receipt\/([^/]+)$/.exec(path);
     if (!match) return json({ error: "Not found." }, 404);
-    if (!authorized(request, options.apiKey)) return json({ error: "Unauthorized." }, 401);
+    if (apiKey && !authorized(request, apiKey)) return json({ error: "Unauthorized." }, 401);
     if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
 
     let ref: string;

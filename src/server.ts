@@ -1,7 +1,8 @@
 /**
  * Node entrypoint for the Telebirr receipt passthrough.
  *
- *   CHEKI_API_KEY        required, callers send "Authorization: Bearer <key>"
+ *   CHEKI_API_KEY        optional; when set, callers must send it
+ *                        ("Authorization: Bearer <key>" or "X-Api-Key: <key>")
  *   PORT / HOST          default 8080 / 0.0.0.0
  *   UPSTREAM_TIMEOUT_MS  default 15000
  *   BASE_PATH            optional URL prefix to strip, e.g. "/cheki" when a

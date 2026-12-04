@@ -14,9 +14,11 @@ const get = (path: string, auth: string | null = KEY) =>
   new Request(`http://localhost${path}`, { headers: auth ? { authorization: `Bearer ${auth}` } : {} });
 
 describe("Telebirr receipt passthrough", () => {
-  it("refuses to start without a real API key", () => {
-    expect(() => createHandler({ apiKey: "" })).toThrow(/CHEKI_API_KEY/);
-    expect(() => createHandler({ apiKey: "short" })).toThrow(/CHEKI_API_KEY/);
+  it("is open when no key is configured", async () => {
+    for (const apiKey of [undefined, "", "   "]) {
+      const res = await createHandler({ apiKey, fetchImpl: upstream() })(get("/telebirr/receipt/DGS1BJ2WJ3", null));
+      expect(res.status).toBe(200);
+    }
   });
 
   it("serves /health without auth", async () => {
@@ -43,7 +45,7 @@ describe("Telebirr receipt passthrough", () => {
     expect(res.status).toBe(404);
   });
 
-  it("requires the API key", async () => {
+  it("requires the key when one is configured", async () => {
     const fetchImpl = upstream();
     const handle = createHandler({ apiKey: KEY, fetchImpl });
     expect((await handle(get("/telebirr/receipt/DGS1BJ2WJ3", null))).status).toBe(401);
