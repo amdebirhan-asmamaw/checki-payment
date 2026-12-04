@@ -11,22 +11,7 @@
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
-    "resolveJsonModule": true,
     "isolatedModules": true,
-    "paths": {
-      "next/server": [
-        "./tests/shims/next-server.ts"
-      ],
-      "@/app/api/verify/route": [
-        "./tests/shims/verify-route.ts"
-      ],
-      "@/app/api/verify/batch/route": [
-        "./tests/shims/verify-batch-route.ts"
-      ],
-      "@/*": [
-        "./src/*"
-      ]
-    },
     "types": [
       "node"
     ]

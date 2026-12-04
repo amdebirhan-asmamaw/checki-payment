@@ -1,39 +1,26 @@
 {
-  "name": "cheki",
-  "version": "1.6.0",
-  "description": "Private Ethiopian bank receipt verification service (stripped-down cheki). 12 banks and wallets, one JSON shape.",
+  "name": "cheki-telebirr-passthrough",
+  "version": "2.0.0",
+  "description": "Fetches the official Telebirr receipt page from an Ethiopian network and returns it unchanged.",
   "license": "MIT",
   "private": true,
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/1RB/cheki.git"
-  },
-  "bugs": {
-    "url": "https://github.com/1RB/cheki/issues"
-  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/server.mjs --external:unpdf --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node18 --format=esm --outfile=dist/server.mjs && esbuild src/server.ts --bundle --platform=node --target=node18 --format=cjs --outfile=dist/server.cjs",
     "start": "node dist/server.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
-  },
-  "dependencies": {
-    "unpdf": "^1.6.2"
+    "test:watch": "vitest",
+    "package": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/node": "^20",
     "tsx": "^4.22.4",
     "typescript": "^5",
     "vitest": "^4.1.12",
-    "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "^0.25.0"
   },
-  "overrides": {
-    "undici": "^7.30.1"
-  },
   "engines": {
-    "node": ">=20"
+    "node": ">=18"
   }
 }

@@ -1,34 +1,109 @@
-# cheki verification service
+# Telebirr receipt passthrough
 
-A private HTTP service that checks Ethiopian bank and wallet payment receipts against each bank's own public receipt page, and returns the same JSON for every bank.
+Ethio Telecom's Telebirr receipt page (`transactioninfo.ethiotelecom.et`) only answers requests from Ethiopian IP addresses. Servers hosted abroad, such as Vercel or Render, can't read it.
 
-This is a stripped-down fork of [cheki](https://github.com/1RB/cheki) (MIT). Only the verification engine is kept: the bank parsers, the verification gate, the bank manifest, the fetch security and the receipt cache. The web app, OCR, SDKs and CLI were removed.
+This service runs **on an Ethiopian network**. It fetches the official receipt page and returns it unchanged, with Ethio Telecom's own status code and HTML. It doesn't parse or validate anything: the caller keeps doing that.
 
-## Supported banks
+It is not an open proxy. The upstream address is fixed, only receipt codes (`A-Z0-9`, 6–20 characters) are accepted, and a redirect away from Ethio Telecom is refused.
 
-CBE, BOA, Dashen, Awash, Siinqee, eBirr, ZamZam, CBE Birr, Bunna, Wegagen, **Telebirr**, M-Pesa. `GET /banks` lists each bank and the inputs it needs.
+Built from the MIT-licensed [cheki](https://github.com/1RB/cheki) project.
 
-> **Telebirr and M-Pesa only answer Ethiopian IP addresses.** Run this service on an Ethiopian network (an Ethiopian VPS, or a machine in Ethiopia behind a Cloudflare Tunnel) if you need them. The other banks work from anywhere. When a geo-blocked bank can't be reached, `/verify` returns `502` with a `fallbackUrl`.
+## API
 
-## Run
+```http
+GET /telebirr/receipt/{REF}
+Authorization: Bearer <CHEKI_API_KEY>      (or X-Api-Key: <CHEKI_API_KEY>)
+```
 
-You need Node.js 20 or later.
+| Status | Meaning |
+|---|---|
+| Ethio Telecom's own (200, 404, …) | Its HTML, passed through unchanged |
+| 400 | Not a receipt code |
+| 401 | Missing or wrong key |
+| 502 | Ethio Telecom unreachable, or it redirected somewhere else |
+| 504 | Ethio Telecom didn't answer before the timeout |
+
+`GET /health` returns `{"status":"ok"}` and needs no key.
+
+## Deploy (no Docker needed)
+
+**The host must have an Ethiopian outbound IP.** Ethio Telecom blocks everyone else, so check this with your hosting provider first.
+
+Build the upload-ready files once on your own machine:
 
 ```bash
 npm ci
-npm run build
-CHEKI_API_KEY=$(openssl rand -hex 32) npm start        # http://0.0.0.0:8080
+npm run package        # creates release/php and release/node
 ```
 
-Or with Docker:
+Generate a key, and use the same key in the mini app's `CHEKI_API_KEY`:
 
 ```bash
-CHEKI_API_KEY=... docker compose up -d --build
+openssl rand -hex 32
 ```
 
-### Exposing it from an Ethiopian network with Cloudflare Tunnel
+### A. Shared hosting with PHP (cPanel, DirectAdmin, Plesk…)
 
-No public IP and no open ports are needed. Outbound bank requests still leave from the Ethiopian machine.
+You need PHP 7.4 or later with the `curl` extension (almost every host has it) and Apache or LiteSpeed with `.htaccess` enabled.
+
+1. Upload the contents of `release/php/` to a folder, for example `public_html/cheki/`. This includes the hidden `.htaccess` file.
+2. In that folder, copy `config.example.php` to `config.php` and set `api_key`.
+3. Open `https://your-domain/cheki/health`. You should see `{"status":"ok"}`.
+4. In the mini app, set `CHEKI_BASE_URL=https://your-domain/cheki`.
+
+If you get `401` even with the right key, your host is dropping the `Authorization` header. The mini app also sends `X-Api-Key`, so this normally works anyway.
+
+### B. Shared hosting with Node.js (cPanel "Setup Node.js App")
+
+1. Upload `release/node/app.cjs` to a folder, for example `~/cheki`.
+2. In cPanel, open **Setup Node.js App → Create Application** and fill it in:
+   - **Node.js version:** 18 or later.
+   - **Application root:** `cheki`.
+   - **Application URL:** `your-domain/cheki`.
+   - **Application startup file:** `app.cjs`.
+   - **Environment variables:** `CHEKI_API_KEY=<key>` and `BASE_PATH=/cheki` (use the same path as the Application URL; leave it out if the app is on the domain root).
+3. Start the app, then open `https://your-domain/cheki/health`.
+4. In the mini app, set `CHEKI_BASE_URL=https://your-domain/cheki`.
+
+No `npm install` is needed: `app.cjs` has no dependencies.
+
+### C. Linux VPS (systemd)
+
+Copy `release/node/` to the server, then run:
+
+```bash
+sudo CHEKI_API_KEY=<key> bash install.sh      # optional: PORT=8080 UPSTREAM_TIMEOUT_MS=15000
+```
+
+The script installs the service to `/opt/cheki`, stores the key in `/etc/cheki.env` (readable only by root), and starts it on boot.
+
+- Logs: `journalctl -u cheki -f`
+- Restart: `sudo systemctl restart cheki`
+
+Put it behind HTTPS with Nginx or Caddy, or a Cloudflare Tunnel (see below).
+
+### D. Any machine with PM2 (Linux, macOS or Windows)
+
+```bash
+npm i -g pm2
+cd release/node
+CHEKI_API_KEY=<key> pm2 start ecosystem.config.cjs && pm2 save
+```
+
+### Settings (Node versions)
+
+| Env | Default | |
+|---|---|---|
+| `CHEKI_API_KEY` | **required**, 16+ characters | Shared secret with the caller |
+| `PORT` / `HOST` | `8080` / `0.0.0.0` | |
+| `UPSTREAM_TIMEOUT_MS` | `15000` | How long to wait for Ethio Telecom |
+| `BASE_PATH` | none | URL prefix to strip when mounted under a sub-path |
+
+The PHP version reads `api_key` and `timeout_seconds` from `config.php`.
+
+### Exposing a machine in Ethiopia with Cloudflare Tunnel
+
+A tunnel needs no public IP and no open ports, and the outbound request to Ethio Telecom still leaves from the Ethiopian machine.
 
 ```bash
 cloudflared tunnel create cheki
@@ -36,82 +111,25 @@ cloudflared tunnel route dns cheki cheki.example.com
 cloudflared tunnel run --url http://localhost:8080 cheki
 ```
 
-### Configuration
+### Check it
 
-| Env | Default | |
-|---|---|---|
-| `CHEKI_API_KEY` | **required**, 16+ characters | Callers send `Authorization: Bearer <key>` |
-| `PORT` / `HOST` | `8080` / `0.0.0.0` | |
-| `CHEKI_RATE_LIMIT_VERIFY` | `120` | Receipts per minute per caller IP. Batch items count too |
-| `CHEKI_RATE_LIMIT_BATCH` | `20` | Batch requests per minute per caller IP |
-| `CHEKI_CACHE` | on | `off` disables the cache of confirmed receipts |
-| `CHEKI_CACHE_TTL_MS` / `CHEKI_CACHE_MAX_ENTRIES` | 6 h / 1000 | |
+Run this from a machine **outside** Ethiopia:
 
-## API
-
-Every route except `/health` needs `Authorization: Bearer $CHEKI_API_KEY`.
-
-### `POST /verify`
-
-```json
-{ "bank": "telebirr", "reference": "DET0SAMPLE" }
-{ "bank": "cbe", "reference": "FT26SAMPLE01", "accountNumber": "1000000006171" }
-{ "bank": "cbebirr", "reference": "...", "phoneNumber": "0911..." }
+```bash
+curl -i -H "Authorization: Bearer $CHEKI_API_KEY" https://your-domain/cheki/telebirr/receipt/<real-ref>
 ```
 
-The request can also carry `qrData` (the decoded text of a receipt QR code) instead of `reference`.
-
-**200: the bank answered and the receipt was read.**
-
-```json
-{
-  "success": true,
-  "verified": true,
-  "bank": "Telebirr",
-  "bankCode": "telebirr",
-  "reference": "DET0SAMPLE",
-  "sourceUrl": "https://transactioninfo.ethiotelecom.et/receipt/DET0SAMPLE",
-  "amount": 100,
-  "receiverName": "...",
-  "receiverAccount": "2519****1234",
-  "transactionStatus": "Completed",
-  "invoiceNumber": "DET0SAMPLE",
-  "settledAmount": 100,
-  "date": "...",
-  "cached": false
-}
-```
-
-Treat a receipt as confirmed **only** when `success` and `verified` are both `true`. Then check the `amount` and the receiver (`receiverAccount` / `receiverName`) against what you expected.
-
-**Errors:** `success: false`, with `error` (text for people) and `code` (for code):
-
-| Status | Meaning |
-|---|---|
-| 400 | Bad input (`field` names it) |
-| 404 | Unsupported bank |
-| 422 | The bank answered but didn't confirm the receipt. `code` is `notFound`, `gate:amount`, `gate:reference`, `gate:party`, `gate:status`, `unreadable` or `unconfirmed` |
-| 502 | The bank couldn't be reached (timeout, outage or geo-block). Retry later |
-| 401 / 429 | Bad key, or rate limited (`Retry-After` header) |
-
-### `POST /verify/batch`
-
-`{ "receipts": [ {...}, ... ] }` takes up to 20 receipts. It returns `{ success, results[], total, verified, failed, cached }`. Each row in `results` has the same shape as a `/verify` response, and a failed row also carries its `status`.
-
-### `GET /banks`, `GET /health`
-
-`GET /banks` returns the banks, their receipt formats and required inputs, and a `geoBlocked` flag. `GET /health` returns `{ "status": "ok" }`.
+You should get `200` and the receipt HTML.
 
 ## Develop
 
 ```bash
-npm run dev        # tsx watch
-npm test           # vitest (parsers, QR, manifest, security, service)
+npm test          # vitest
 npm run typecheck
 ```
 
-On Windows, run the tests from a path with an uppercase drive letter (`D:\...`). With a lowercase `d:\` vitest loads its runner twice and fails with "Cannot read properties of undefined (reading 'config')".
+On Windows, run the tests from a path with an uppercase drive letter (`D:\...`).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Original work © the cheki authors.
+MIT. See [LICENSE](LICENSE).

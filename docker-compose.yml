@@ -6,7 +6,5 @@ services:
     environment:
       # Required: callers send it as "Authorization: Bearer <key>".
       - CHEKI_API_KEY=${CHEKI_API_KEY:?set CHEKI_API_KEY}
-      # Optional per-IP limits (per minute).
-      - CHEKI_RATE_LIMIT_VERIFY=${CHEKI_RATE_LIMIT_VERIFY:-120}
-      - CHEKI_RATE_LIMIT_BATCH=${CHEKI_RATE_LIMIT_BATCH:-20}
+      - UPSTREAM_TIMEOUT_MS=${UPSTREAM_TIMEOUT_MS:-15000}
     restart: unless-stopped

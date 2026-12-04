@@ -1,54 +1,42 @@
 /**
- * Node entrypoint: adapts node:http to the Web-standard handler.
+ * Node entrypoint for the Telebirr receipt passthrough.
  *
- *   CHEKI_API_KEY   required, shared secret for callers (Authorization: Bearer ...)
- *   PORT            default 8080
- *   HOST            default 0.0.0.0
+ *   CHEKI_API_KEY        required, callers send "Authorization: Bearer <key>"
+ *   PORT / HOST          default 8080 / 0.0.0.0
+ *   UPSTREAM_TIMEOUT_MS  default 15000
+ *   BASE_PATH            optional URL prefix to strip, e.g. "/cheki" when a
+ *                        host mounts the app under a sub-path (cPanel)
  *
- * Telebirr and M-Pesa only answer Ethiopian IPs: run this on an Ethiopian
- * network for those. Every other bank works from anywhere.
+ * Must run on an Ethiopian network: Ethio Telecom blocks foreign IPs.
  */
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { Readable } from "node:stream";
-import { createHandler } from "./service/handler";
+import { createServer } from "node:http";
+import { createHandler } from "./handler";
 
-const handler = createHandler({ apiKey: (process.env.CHEKI_API_KEY ?? "").trim() });
+const handler = createHandler({
+  apiKey: (process.env.CHEKI_API_KEY ?? "").trim(),
+  timeoutMs: Number(process.env.UPSTREAM_TIMEOUT_MS) || undefined,
+});
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? "0.0.0.0";
+const basePath = (process.env.BASE_PATH ?? "").trim().replace(/\/+$/, "");
 
-function toRequest(req: IncomingMessage): Request {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (Array.isArray(value)) value.forEach((v) => headers.append(name, v));
-    else if (value !== undefined) headers.set(name, value);
+function stripBasePath(url: string): string {
+  if (basePath && (url === basePath || url.startsWith(`${basePath}/`) || url.startsWith(`${basePath}?`))) {
+    return url.slice(basePath.length) || "/";
   }
-  // No proxy in front: key the rate limiter by the socket address.
-  if (!headers.has("x-real-ip") && !headers.has("x-forwarded-for") && req.socket.remoteAddress) {
-    headers.set("x-real-ip", req.socket.remoteAddress);
-  }
-  const method = req.method ?? "GET";
-  const hasBody = method !== "GET" && method !== "HEAD";
-  return new Request(`http://localhost${req.url ?? "/"}`, {
-    method,
-    headers,
-    body: hasBody ? (Readable.toWeb(req) as ReadableStream<Uint8Array>) : undefined,
-    // Required by undici when streaming a request body.
-    ...(hasBody ? { duplex: "half" } : {}),
-  } as RequestInit);
-}
-
-async function send(res: ServerResponse, response: Response): Promise<void> {
-  res.statusCode = response.status;
-  response.headers.forEach((value, name) => res.setHeader(name, value));
-  res.end(Buffer.from(await response.arrayBuffer()));
+  return url;
 }
 
 const server = createServer((req, res) => {
-  const started = Date.now();
-  handler(toRequest(req))
-    .then((response) => send(res, response).then(() => response.status))
-    .then((status) => {
-      if (req.url !== "/health") console.log(`${req.method} ${req.url} ${status} ${Date.now() - started}ms`);
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (typeof value === "string") headers.set(name, value);
+  }
+  handler(new Request(`http://localhost${stripBasePath(req.url ?? "/")}`, { method: req.method, headers }))
+    .then(async (response) => {
+      res.statusCode = response.status;
+      response.headers.forEach((value, name) => res.setHeader(name, value));
+      res.end(Buffer.from(await response.arrayBuffer()));
     })
     .catch(() => {
       if (!res.headersSent) res.statusCode = 500;
@@ -56,7 +44,7 @@ const server = createServer((req, res) => {
     });
 });
 
-server.listen(port, host, () => console.log(`cheki verification service on http://${host}:${port}`));
+server.listen(port, host, () => console.log(`Telebirr receipt passthrough on http://${host}:${port}`));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => server.close(() => process.exit(0)));
