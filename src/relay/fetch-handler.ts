@@ -19,9 +19,9 @@ import { HostNotAllowedError } from "../lib/security/hosts";
 
 const MAX_RELAY_BODY_BYTES = 16 * 1024;
 const MIN_TIMEOUT_MS = 1000;
-const MAX_TIMEOUT_MS = 25_000;
-const DEFAULT_TIMEOUT_MS = 12_000;
-const MAX_ALLOWED_RESPONSE_BYTES = MAX_PDF_BYTES; // 5 MiB
+const MAX_TIMEOUT_MS = 35_000;
+const DEFAULT_TIMEOUT_MS = 15_000;
+const MAX_ALLOWED_RESPONSE_BYTES = 8 * 1024 * 1024; // 8 MiB (covers M-Pesa base64 PDF JSON envelope)
 
 const ALLOWED_OUTBOUND_HEADERS = new Set([
   "accept",
@@ -45,6 +45,7 @@ export interface RelayFetchSuccessPayload {
   ok: true;
   status: number;
   contentType: string;
+  headers: Record<string, string>;
   url: string;
   bodyBase64: string;
   durationMs: number;
@@ -204,6 +205,7 @@ export async function handleRelayFetch(
       ok: true,
       status: resp.status,
       contentType: resp.contentType,
+      headers: resp.headers ?? {},
       url: resp.url,
       bodyBase64: resp.body.toString("base64"),
       durationMs: Date.now() - startedAt,

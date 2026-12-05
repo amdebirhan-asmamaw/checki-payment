@@ -53,6 +53,7 @@ describe("relay service handler", () => {
     const fetchFn: SafeFetchFn = vi.fn().mockResolvedValue({
       status: 200,
       contentType: "application/json",
+      headers: { "content-type": "application/json", "x-bank-trace": "trace-1" },
       url: "https://mb.cbe.com.et/api/v1/transactions/public/transaction-detail/abc",
       body: Buffer.from('{"amount":100}'),
     });
@@ -70,10 +71,12 @@ describe("relay service handler", () => {
     const json = (await res.json()) as {
       ok: boolean;
       status: number;
+      headers: Record<string, string>;
       bodyBase64: string;
     };
     expect(json.ok).toBe(true);
     expect(json.status).toBe(200);
+    expect(json.headers["x-bank-trace"]).toBe("trace-1");
     expect(Buffer.from(json.bodyBase64, "base64").toString("utf8")).toBe('{"amount":100}');
     expect(fetchFn).toHaveBeenCalledWith(
       "https://mb.cbe.com.et/api/v1/transactions/public/transaction-detail/abc",

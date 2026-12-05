@@ -24,6 +24,7 @@ export class ResponseTooLargeError extends Error {
 export interface SafeResponse {
   status: number;
   contentType: string;
+  headers: Record<string, string>;
   body: Buffer;
   url: string;
 }
@@ -73,7 +74,13 @@ export async function safeFetch(url: string, opts: SafeFetchOptions): Promise<Sa
       const location = resp.headers.get("location");
       await resp.body?.cancel().catch(() => {});
       if (!location) {
-        return { status: resp.status, contentType: "", body: Buffer.alloc(0), url: current };
+        return {
+          status: resp.status,
+          contentType: "",
+          headers: Object.fromEntries(resp.headers.entries()),
+          body: Buffer.alloc(0),
+          url: current,
+        };
       }
       const next = new URL(location, current);
       // Like a browser: credentials never follow a redirect to another
@@ -86,6 +93,7 @@ export async function safeFetch(url: string, opts: SafeFetchOptions): Promise<Sa
     return {
       status: resp.status,
       contentType: resp.headers.get("content-type") || "",
+      headers: Object.fromEntries(resp.headers.entries()),
       body,
       url: current,
     };
