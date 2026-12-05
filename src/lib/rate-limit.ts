@@ -134,6 +134,7 @@ export function normalizeIpKey(raw: string): string {
 export const limiters = {
   verify: new RateLimiter(RATE_LIMITS.verify.limit, RATE_LIMITS.verify.windowMs),
   batch: new RateLimiter(RATE_LIMITS.batch.limit, RATE_LIMITS.batch.windowMs),
+  relay: new RateLimiter(RATE_LIMITS.relay.limit, RATE_LIMITS.relay.windowMs),
 };
 
 export interface RateLimitedResponse {

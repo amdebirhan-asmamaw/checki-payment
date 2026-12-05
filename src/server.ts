@@ -12,7 +12,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { Readable } from "node:stream";
 import { createHandler } from "./service/handler";
 
-const handler = createHandler({ apiKey: (process.env.CHEKI_API_KEY ?? "").trim() });
+const apiKey = (process.env.RELAY_API_KEY ?? process.env.CHEKI_API_KEY ?? "").trim();
+const handler = createHandler({ apiKey });
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? "0.0.0.0";
 
@@ -56,7 +57,7 @@ const server = createServer((req, res) => {
     });
 });
 
-server.listen(port, host, () => console.log(`cheki verification service on http://${host}:${port}`));
+server.listen(port, host, () => console.log(`payment-verification-relay on http://${host}:${port}`));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => server.close(() => process.exit(0)));

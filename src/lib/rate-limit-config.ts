@@ -15,4 +15,6 @@ export const RATE_LIMITS = {
   verify: { limit: perMinute("CHEKI_RATE_LIMIT_VERIFY", 120), windowMs: MINUTE },
   /** Batch requests themselves. */
   batch: { limit: perMinute("CHEKI_RATE_LIMIT_BATCH", 20), windowMs: MINUTE },
+  /** Relay fetch calls from the main Boardverse backend. */
+  relay: { limit: perMinute("CHEKI_RATE_LIMIT_RELAY", 600), windowMs: MINUTE },
 } as const;

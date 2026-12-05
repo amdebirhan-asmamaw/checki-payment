@@ -33,6 +33,8 @@ export function allowedHosts(): Set<string> {
       if (h) hosts.add(h);
     }
   }
+  // Ethiopian-DNS-only receipt host reachable from the Ethiopian relay server.
+  hosts.add("transactioninfo.ebirr.com");
   cached = hosts;
   return hosts;
 }
