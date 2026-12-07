@@ -39,17 +39,18 @@ if (data.ok && data.status === 200) {
 
 ---
 
-## Option 2: Standalone Telebirr Passthrough (`release/`)
+## Option 2: Direct Telebirr Passthrough (`GET /telebirr/receipt/:ref`)
 
-If you deployed the standalone Telebirr-only passthrough ([`release/node/app.cjs`](../release/node/app.cjs) or [`release/php/index.php`](../release/php/index.php)), call:
+Available directly on the main `cheki` service ([`src/relay/telebirr-handler.ts`](../src/relay/telebirr-handler.ts)) as well as the standalone [`release/node/app.cjs`](../release/node/app.cjs) and [`release/php/index.php`](../release/php/index.php) scripts:
 
 ```bash
-curl -i http://localhost:8080/telebirr/receipt/DET0SAMPLE \
+curl -i http://localhost:8080/telebirr/receipt/DGS1BJ2WJ3 \
   -H "Authorization: Bearer $CHEKI_API_KEY"
 ```
 
-- Accepts `Authorization: Bearer <key>` or `X-Api-Key: <key>` (optional if `CHEKI_API_KEY` / `api_key` is unset).
+- Auth is optional when `RELAY_API_KEY` / `CHEKI_API_KEY` is unset; when set, accepts `Authorization: Bearer <key>` or `X-Api-Key: <key>`.
 - Validates `{ref}` against `/^[A-Z0-9]{6,20}$/` (trimmed and uppercased).
+- Optionally accepts `?timeoutMs=15000` (clamped to `[1000, 35000]`) on the main service.
 - Returns Ethio Telecom's upstream status code, `Content-Type`, and raw HTML body directly (no Base64 wrapper).
 
 ---

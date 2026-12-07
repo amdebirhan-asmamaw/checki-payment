@@ -48,7 +48,7 @@
  *     that the record's own `id` equals the id requested.
  *
  * The ids are sequential. cheki only accepts one id (or one link) per check,
- * never a range, and the per-IP rate limits apply as for every bank.
+ * never a range.
  */
 import { BaseParser } from "./base";
 import type { ParsedReceipt } from "../core/types";

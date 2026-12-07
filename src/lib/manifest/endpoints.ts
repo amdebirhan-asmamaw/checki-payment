@@ -692,7 +692,7 @@ export const endpointDocs: EndpointDoc[] = [
       "The record names the ZamZam account holder (name, acc_NUM) and a debit/credit flag (drcr) from that account's side. cheki infers the holder is the sender on D and the receiver on C; other_NAME, when filled, is the other side. ZamZam does not document this.",
       "acc_NUM is the full account number. cheki masks it (first digit and last 4) before it reaches any output or the cache.",
       "dt carries a date only (time 00:00:00); other_NAME and parameter can be the literal string \"NULL\". vat is not mapped (it may be VAT on a fee, not on the amount).",
-      "Ids are sequential. cheki checks one id or link at a time, never a range, under the usual per-IP rate limits.",
+      "Ids are sequential. cheki checks one id or link at a time, never a range.",
     ],
     changelog: [
       { date: "2026-10-12", note: "Live (beta): receipts are read from ZamZam's JSON endpoint. Confirmed with one real receipt." },

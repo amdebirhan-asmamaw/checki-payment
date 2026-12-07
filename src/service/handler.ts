@@ -6,13 +6,14 @@
  * Boardverse's backend (`apps/api/src/modules/payment-verifier`). This service
  * strictly authenticates callers and relays allowlisted HTTPS bank fetches.
  *
- *   POST /relay/fetch   fetch an allowlisted bank receipt URL and return raw bytes (base64)
- *   GET  /health        liveness & allowlist count
+ *   POST /relay/fetch            fetch an allowlisted bank receipt URL and return raw bytes (base64)
+ *   GET  /telebirr/receipt/:ref  fetch a Telebirr receipt page and return its raw HTML response
+ *   GET  /health                 liveness & allowlist count
  */
 import { timingSafeEqual } from "node:crypto";
 import { allowedHosts } from "../lib/security/hosts";
-import { limiters, rateLimited } from "../lib/rate-limit";
 import { handleRelayFetch, type SafeFetchFn } from "../relay/fetch-handler";
+import { handleTelebirrReceipt } from "../relay/telebirr-handler";
 
 export interface HandlerOptions {
   /** Shared Bearer secret. Empty or omitted disables auth on /relay/fetch. */
@@ -31,13 +32,21 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-function authorized(request: Request, apiKey: string): boolean {
-  const header = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  if (!match) return false;
-  const given = Buffer.from(match[1].trim());
+function tokenMatches(token: string, apiKey: string): boolean {
+  const given = Buffer.from(token);
   const expected = Buffer.from(apiKey);
   return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+function authorized(request: Request, apiKey: string, allowApiKeyHeader = false): boolean {
+  const header = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  if (match) return tokenMatches(match[1].trim(), apiKey);
+  if (allowApiKeyHeader) {
+    const xApiKey = (request.headers.get("x-api-key") ?? "").trim();
+    if (xApiKey) return tokenMatches(xApiKey, apiKey);
+  }
+  return false;
 }
 
 export function createHandler(options: HandlerOptions): (request: Request) => Promise<Response> {
@@ -59,6 +68,19 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
         });
       }
 
+      const telebirrMatch = /^\/telebirr\/receipt\/([^/]+)$/.exec(path);
+      if (telebirrMatch) {
+        if (apiKey && !authorized(request, apiKey, true)) {
+          return json({ ok: false, errorCode: "UNAUTHORIZED", message: "Unauthorized." }, 401);
+        }
+
+        if (request.method !== "GET") {
+          return json({ ok: false, errorCode: "METHOD_NOT_ALLOWED", message: "Method not allowed." }, 405);
+        }
+
+        return await handleTelebirrReceipt(telebirrMatch[1], request, options.fetchFn);
+      }
+
       if (path !== "/relay/fetch") {
         return json({ ok: false, errorCode: "NOT_FOUND", message: "Not found." }, 404);
       }
@@ -70,9 +92,6 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
       if (request.method !== "POST") {
         return json({ ok: false, errorCode: "METHOD_NOT_ALLOWED", message: "Method not allowed." }, 405);
       }
-
-      const limited = rateLimited(limiters.relay, request.headers);
-      if (limited) return json(limited.body, limited.status, limited.headers);
 
       return await handleRelayFetch(request, options.fetchFn);
     } catch {

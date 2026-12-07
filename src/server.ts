@@ -28,10 +28,6 @@ function toRequest(req: IncomingMessage): Request {
     if (Array.isArray(value)) value.forEach((v) => headers.append(name, v));
     else if (value !== undefined) headers.set(name, value);
   }
-  // No proxy in front: key the rate limiter by the socket address.
-  if (!headers.has("x-real-ip") && !headers.has("x-forwarded-for") && req.socket.remoteAddress) {
-    headers.set("x-real-ip", req.socket.remoteAddress);
-  }
   const method = req.method ?? "GET";
   const hasBody = method !== "GET" && method !== "HEAD";
   return new Request(`http://localhost${req.url ?? "/"}`, {

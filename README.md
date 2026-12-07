@@ -38,8 +38,6 @@ cloudflared tunnel run --url http://localhost:8080 cheki
 |---|---|---|
 | `RELAY_API_KEY` / `CHEKI_API_KEY` | unset (auth off) | Optional, 16+ characters when set. Callers then send `Authorization: Bearer <key>` |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | |
-| `CHEKI_RATE_LIMIT_VERIFY` | `120` | Receipts per minute per caller IP. Batch items count too |
-| `CHEKI_RATE_LIMIT_BATCH` | `20` | Batch requests per minute per caller IP |
 | `CHEKI_CACHE` | on | `off` disables the cache of confirmed receipts |
 | `CHEKI_CACHE_TTL_MS` / `CHEKI_CACHE_MAX_ENTRIES` | 6 h / 1000 | |
 
@@ -88,7 +86,7 @@ Treat a receipt as confirmed **only** when `success` and `verified` are both `tr
 | 404 | Unsupported bank |
 | 422 | The bank answered but didn't confirm the receipt. `code` is `notFound`, `gate:amount`, `gate:reference`, `gate:party`, `gate:status`, `unreadable` or `unconfirmed` |
 | 502 | The bank couldn't be reached (timeout, outage or geo-block). Retry later |
-| 401 / 429 | Bad key, or rate limited (`Retry-After` header) |
+| 401 | Missing or wrong key |
 
 ### `POST /verify/batch`
 

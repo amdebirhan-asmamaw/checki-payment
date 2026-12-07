@@ -16,12 +16,12 @@ All receipt parsing, QR decoding, verification gating, and deposit matching live
 1. [Configuration & Runtime](#configuration--runtime)
 2. [Request Routing & Common Headers](#request-routing--common-headers)
 3. [Authentication](#authentication)
-4. [Rate Limiting](#rate-limiting)
-5. [Endpoints](#endpoints)
+4. [Endpoints](#endpoints)
    - [`GET /health`](#get-health)
    - [`POST /relay/fetch`](#post-relayfetch)
-6. [Error Reference](#error-reference)
-7. [Allowlisted Upstream Hosts](#allowlisted-upstream-hosts)
+   - [`GET /telebirr/receipt/:ref`](#get-telebirrreceiptref)
+5. [Error Reference](#error-reference)
+6. [Allowlisted Upstream Hosts](#allowlisted-upstream-hosts)
 8. [Standalone Telebirr Passthrough (`release/`)](#standalone-telebirr-passthrough-release)
 
 ---
@@ -33,7 +33,6 @@ All receipt parsing, QR decoding, verification gating, and deposit matching live
 | `RELAY_API_KEY` / `CHEKI_API_KEY` | Unset (auth off) | Optional shared Bearer secret. Reads `RELAY_API_KEY` first, falling back to `CHEKI_API_KEY` (trimmed). When unset, `/relay/fetch` accepts unauthenticated requests and a warning is logged at startup. When set, it must be at least 16 characters or the service refuses to start. |
 | `PORT` | `8080` | TCP port to listen on. |
 | `HOST` | `0.0.0.0` | Network interface to bind. |
-| `CHEKI_RATE_LIMIT_RELAY` | `600` | Maximum `POST /relay/fetch` requests per minute per client IP. |
 
 - **Access Logging:** Every request except `/health` is logged to stdout in the format `<METHOD> <URL> <STATUS> <DURATION>ms`.
 
@@ -47,10 +46,10 @@ All receipt parsing, QR decoding, verification gating, and deposit matching live
   - `Cache-Control: no-store`
 - **Evaluation Order:**
   1. `GET /health` → `200 OK`
-  2. Any path other than `/relay/fetch` (including non-`GET` requests to `/health` and removed legacy routes) → `404 NOT_FOUND`
-  3. Bearer token verification on `/relay/fetch` (only when a key is configured) → `401 UNAUTHORIZED`
-  4. HTTP method check (`POST` only) on `/relay/fetch` → `405 METHOD_NOT_ALLOWED`
-  5. Per-IP rate-limit check → `429 Too Many Requests`
+  2. `GET /telebirr/receipt/:ref` (with optional auth when a key is configured and method `GET`) → upstream Telebirr HTML response or JSON error
+  3. Any path other than `/relay/fetch` (including non-`GET` requests to `/health` and removed legacy routes) → `404 NOT_FOUND`
+  4. Bearer token verification on `/relay/fetch` (only when a key is configured) → `401 UNAUTHORIZED`
+  5. HTTP method check (`POST` only) on `/relay/fetch` → `405 METHOD_NOT_ALLOWED`
   6. Relay fetch execution → `200` / `400` / `403` / `413` / `502` / `504`
 
 ---
@@ -69,29 +68,6 @@ Authorization: Bearer <your-api-key>
 
 ---
 
-## Rate Limiting
-
-`POST /relay/fetch` is protected by an in-memory fixed-window (`60,000 ms`) per-IP rate limiter (`limiters.relay`, tracking up to `5,000` IP keys).
-
-- **Default Limit:** `600` requests/minute per client IP (configurable via `CHEKI_RATE_LIMIT_RELAY`).
-- **Client IP Resolution Order:**
-  1. `x-real-ip` (automatically populated by `src/server.ts` from `req.socket.remoteAddress` when neither `x-real-ip` nor `x-forwarded-for` is present)
-  2. `x-vercel-forwarded-for` (first comma-separated entry)
-  3. `x-forwarded-for` (rightmost comma-separated entry)
-  4. `"unknown"`
-- **IP Normalization:** IPv4 addresses (and `::ffff:a.b.c.d` IPv4-mapped addresses) are keyed by IPv4 address (port stripped). IPv6 addresses are keyed by their `/64` prefix.
-- **Exceeded Response (`429 Too Many Requests`):**
-  - Header: `Retry-After: <seconds>`
-  - Body:
-    ```json
-    {
-      "success": false,
-      "error": "Too many requests from your network. Wait a minute and try again."
-    }
-    ```
-
----
-
 ## Endpoints
 
 ### `GET /health`
@@ -99,7 +75,6 @@ Authorization: Bearer <your-api-key>
 Liveness probe returning service identity and the number of currently allowlisted bank/wallet hosts.
 
 - **Authentication:** None
-- **Rate Limit:** None
 - **Method:** `GET` only (other methods on `/health` return `404 NOT_FOUND`)
 
 #### Request
@@ -131,7 +106,6 @@ curl -s http://localhost:8080/health
 Relays an HTTPS `GET` request to an allowlisted bank or mobile-money receipt URL and returns the upstream HTTP status, headers, final URL, and raw response body encoded in Base64.
 
 - **Authentication:** `Authorization: Bearer <apiKey>` (required only when a key is configured)
-- **Rate Limit:** `600` requests/minute per client IP (default)
 - **Max Request Body Size:** `16 KB` (`16,384` bytes)
 
 #### Request Body (`application/json`)
@@ -225,6 +199,30 @@ All error responses from `handleRelayFetch` share this JSON structure:
 
 ---
 
+### `GET /telebirr/receipt/:ref`
+
+Direct Telebirr-only passthrough endpoint ([`src/relay/telebirr-handler.ts`](./src/relay/telebirr-handler.ts)). Fetches `https://transactioninfo.ethiotelecom.et/receipt/{REF}` via `safeFetch` and returns Ethio Telecom's HTTP status code, `Content-Type`, and raw HTML body directly (not wrapped in Base64 JSON).
+
+- **Authentication:** Optional. Required only when `RELAY_API_KEY` / `CHEKI_API_KEY` is configured; accepts `Authorization: Bearer <apiKey>` or `X-Api-Key: <apiKey>`.
+- **Path Parameter:**
+  - `ref`: Telebirr receipt reference matching `/^[A-Z0-9]{6,20}$/` (case-insensitive; trimmed and uppercased). Invalid values return `400 BAD_REQUEST`.
+- **Query Parameter:**
+  - `timeoutMs` *(optional)*: Integer clamped to `[1000, 35000]`; defaults to `15000`.
+
+#### Example Request
+
+```bash
+curl -i http://localhost:8080/telebirr/receipt/DGS1BJ2WJ3 \
+  -H "Authorization: Bearer $CHEKI_API_KEY"
+```
+
+#### Response
+
+- **Success / Upstream Response:** Returns Ethio Telecom's upstream HTTP status code (e.g., `200`, `404`), `Content-Type` (default `text/html; charset=utf-8`), `Cache-Control: no-store`, and the raw HTML response body.
+- **Validation / Relay Errors:** Returns JSON `{ ok: false, errorCode, message, retryable }` (`400 BAD_REQUEST`, `401 UNAUTHORIZED`, `405 METHOD_NOT_ALLOWED`, `413 RESPONSE_TOO_LARGE`, `502 UPSTREAM_NETWORK_ERROR`, `504 UPSTREAM_TIMEOUT`).
+
+---
+
 ## Error Reference
 
 | HTTP Status | `errorCode` | `retryable` | Cause |
@@ -236,7 +234,6 @@ All error responses from `handleRelayFetch` share this JSON structure:
 | `405` | `METHOD_NOT_ALLOWED` | — | Authenticated request to `/relay/fetch` using an HTTP method other than `POST`. |
 | `413` | `BAD_REQUEST` | `false` | Inbound JSON request body exceeds `16 KB` (`16,384` bytes). |
 | `413` | `RESPONSE_TOO_LARGE` | `false` | Upstream bank response exceeds the clamped `maxBytes` limit. |
-| `429` | *(none — uses `{ "success": false, "error": "..." }`)* | — | Caller IP exceeded the `CHEKI_RATE_LIMIT_RELAY` quota. Includes `Retry-After` header (seconds). |
 | `500` | `INTERNAL_ERROR` | — | Unexpected unhandled server error. |
 | `502` | `UPSTREAM_NETWORK_ERROR` | `true` | Upstream DNS/TLS/socket failure, or upstream exceeded `3` redirects. |
 | `504` | `UPSTREAM_TIMEOUT` | `true` | Upstream bank request exceeded `timeoutMs` or was aborted. |
