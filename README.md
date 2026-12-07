@@ -40,7 +40,7 @@ cloudflared tunnel run --url http://localhost:8080 cheki
 
 | Env | Default | |
 |---|---|---|
-| `CHEKI_API_KEY` | **required**, 16+ characters | Callers send `Authorization: Bearer <key>` |
+| `RELAY_API_KEY` / `CHEKI_API_KEY` | unset (auth off) | Optional, 16+ characters when set. Callers then send `Authorization: Bearer <key>` |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | |
 | `CHEKI_RATE_LIMIT_VERIFY` | `120` | Receipts per minute per caller IP. Batch items count too |
 | `CHEKI_RATE_LIMIT_BATCH` | `20` | Batch requests per minute per caller IP |
@@ -49,7 +49,7 @@ cloudflared tunnel run --url http://localhost:8080 cheki
 
 ## API
 
-Every route except `/health` needs `Authorization: Bearer $CHEKI_API_KEY`.
+When a key is set, every route except `/health` needs `Authorization: Bearer $CHEKI_API_KEY`.
 
 ### `POST /verify`
 

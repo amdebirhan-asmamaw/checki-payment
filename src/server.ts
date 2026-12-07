@@ -1,7 +1,9 @@
 /**
  * Node entrypoint: adapts node:http to the Web-standard handler.
  *
- *   CHEKI_API_KEY   required, shared secret for callers (Authorization: Bearer ...)
+ *   RELAY_API_KEY / CHEKI_API_KEY
+ *                   optional shared secret for callers (Authorization: Bearer ...);
+ *                   unset leaves /relay/fetch unauthenticated
  *   PORT            default 8080
  *   HOST            default 0.0.0.0
  *
@@ -12,8 +14,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { Readable } from "node:stream";
 import { createHandler } from "./service/handler";
 
-const apiKey = (process.env.RELAY_API_KEY ?? process.env.CHEKI_API_KEY ?? "").trim();
+const apiKey = (process.env.RELAY_API_KEY || process.env.CHEKI_API_KEY || "").trim();
 const handler = createHandler({ apiKey });
+if (!apiKey) {
+  console.warn("RELAY_API_KEY / CHEKI_API_KEY not set: /relay/fetch accepts unauthenticated requests.");
+}
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? "0.0.0.0";
 

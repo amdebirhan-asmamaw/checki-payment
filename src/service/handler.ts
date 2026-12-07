@@ -15,7 +15,8 @@ import { limiters, rateLimited } from "../lib/rate-limit";
 import { handleRelayFetch, type SafeFetchFn } from "../relay/fetch-handler";
 
 export interface HandlerOptions {
-  apiKey: string;
+  /** Shared Bearer secret. Empty or omitted disables auth on /relay/fetch. */
+  apiKey?: string;
   fetchFn?: SafeFetchFn;
 }
 
@@ -40,8 +41,9 @@ function authorized(request: Request, apiKey: string): boolean {
 }
 
 export function createHandler(options: HandlerOptions): (request: Request) => Promise<Response> {
-  if (!options.apiKey || options.apiKey.length < 16) {
-    throw new Error("CHEKI_API_KEY must be set (at least 16 characters).");
+  const apiKey = options.apiKey?.trim() ?? "";
+  if (apiKey && apiKey.length < 16) {
+    throw new Error("CHEKI_API_KEY must be at least 16 characters when set.");
   }
 
   return async (request: Request) => {
@@ -61,7 +63,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
         return json({ ok: false, errorCode: "NOT_FOUND", message: "Not found." }, 404);
       }
 
-      if (!authorized(request, options.apiKey)) {
+      if (apiKey && !authorized(request, apiKey)) {
         return json({ ok: false, errorCode: "UNAUTHORIZED", message: "Unauthorized." }, 401);
       }
 

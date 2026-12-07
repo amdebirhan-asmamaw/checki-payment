@@ -4,8 +4,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # Required: Boardverse API sends this as "Authorization: Bearer <key>".
-      - CHEKI_API_KEY=${CHEKI_API_KEY:?set CHEKI_API_KEY}
+      # Optional: when set, callers must send "Authorization: Bearer <key>".
+      - CHEKI_API_KEY=${CHEKI_API_KEY:-}
       # Optional per-IP limits (per minute).
       - CHEKI_RATE_LIMIT_RELAY=${CHEKI_RATE_LIMIT_RELAY:-600}
     restart: unless-stopped

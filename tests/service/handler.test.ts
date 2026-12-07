@@ -20,9 +20,15 @@ function request(path: string, init: RequestInit & { auth?: string | null } = {}
 afterEach(() => vi.restoreAllMocks());
 
 describe("relay service handler", () => {
-  it("refuses to start without a real API key", () => {
-    expect(() => createHandler({ apiKey: "" })).toThrow(/CHEKI_API_KEY/);
+  it("refuses a key that is set but too short", () => {
     expect(() => createHandler({ apiKey: "short" })).toThrow(/CHEKI_API_KEY/);
+  });
+
+  it("skips auth on /relay/fetch when no key is configured", async () => {
+    for (const handle of [createHandler({}), createHandler({ apiKey: "  " })]) {
+      const res = await handle(request("/relay/fetch", { method: "POST", auth: null, body: "{}" }));
+      expect(res.status).toBe(400);
+    }
   });
 
   it("serves /health without auth", async () => {
