@@ -14,7 +14,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { Readable } from "node:stream";
 import { createHandler } from "./service/handler";
 
-const apiKey = (process.env.RELAY_API_KEY || process.env.CHEKI_API_KEY || "").trim();
+const apiKey = process.env.RELAY_API_KEY?.trim() || process.env.CHEKI_API_KEY?.trim() || "";
 const handler = createHandler({ apiKey });
 if (!apiKey) {
   console.warn("RELAY_API_KEY / CHEKI_API_KEY not set: /relay/fetch accepts unauthenticated requests.");
