@@ -28,7 +28,7 @@
     "typescript": "^5",
     "vitest": "^4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.28.0"
   },
   "overrides": {
     "undici": "^7.30.1"

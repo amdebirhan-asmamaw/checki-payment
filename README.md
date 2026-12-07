@@ -20,11 +20,7 @@ npm run build
 CHEKI_API_KEY=$(openssl rand -hex 32) npm start        # http://0.0.0.0:8080
 ```
 
-Or with Docker:
-
-```bash
-CHEKI_API_KEY=... docker compose up -d --build
-```
+On a hosting platform, use `npm ci && npm run build` as the build command and `npm start` as the start command. The server listens on `PORT` (default `8080`).
 
 ### Exposing it from an Ethiopian network with Cloudflare Tunnel
 
